@@ -3,27 +3,26 @@ import { useEffect, useRef, useState } from "react"
 import type { SubmitEvent } from "react"
 interface Message { role: "user" | "model"; text: string; sources?: string[]; covered?: boolean; error?: boolean }
 interface Convo { id: string; title: string; messages: Message[] }
-interface Reply { answer: string; sources: string[]; covered: boolean; error?: unknown }
+interface Stats { asked: number; calls: number; cache: number }
+interface Reply { answer: string; sources: string[]; covered: boolean; stats?: Stats; error?: unknown }
 const KEY = "chats"
-const stats = { asked: 0, calls: 0, cache: 0 }
 const failed: Message = { role: "model", text: "Something went wrong, please try again.", error: true }
-async function ask(question: string, history: Pick<Message, "role" | "text">[]): Promise<Message> {
+async function ask(question: string, history: Pick<Message, "role" | "text">[]): Promise<[Message, Stats?]> {
   try {
     const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, history }), signal: AbortSignal.timeout(15000) })
     const data: Reply = await res.json()
-    if (res.ok) return { role: "model", text: data.answer, sources: data.sources, covered: data.covered }
+    if (res.ok) return [{ role: "model", text: data.answer, sources: data.sources, covered: data.covered }, data.stats]
     console.error(`chat request failed with ${res.status}`, data.error)
-    return res.status === 429 && typeof data.error === "string" ? { ...failed, text: data.error } : failed
+    return [res.status === 429 && typeof data.error === "string" ? { ...failed, text: data.error } : failed]
   } catch (err) {
     console.error(err)
-    return err instanceof DOMException && err.name === "TimeoutError" ? { ...failed, text: "The request took too long, please try again." } : failed
+    return [err instanceof DOMException && err.name === "TimeoutError" ? { ...failed, text: "The request took too long, please try again." } : failed]
   }
 }
-function Counter({ full, short, value, first }: { full: string; short: string; value: number; first?: boolean }) {
+function Counter({ full, short, value }: { full: string; short: string; value: number }) {
   return (
-    <div aria-label={`${full}: ${value}`} className={`px-2 py-1 sm:px-3 ${first ? "" : "border-l border-line"}`}>
-      <div className="text-[11px] text-muted"><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{full}</span></div>
-      <div className="font-mono text-sm">{value}</div>
+    <div aria-label={`${full}: ${value}`} className="whitespace-nowrap">
+      <span className="text-muted"><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{full}</span></span> <span className="font-mono">{value}</span>
     </div>
   )
 }
@@ -53,6 +52,7 @@ export function ChatPage() {
   const [ready, setReady] = useState(false)
   const [sending, setSending] = useState(false)
   const [menu, setMenu] = useState(false)
+  const [stats, setStats] = useState<Stats>({ asked: 0, calls: 0, cache: 0 })
   const lock = useRef(false)
   const end = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -69,6 +69,18 @@ export function ChatPage() {
       console.error(err)
     }
     setReady(true)
+  }, [])
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await fetch("/api/chat", { signal: AbortSignal.timeout(15000) })
+        const data: Stats = await res.json()
+        if (res.ok) setStats(data)
+      } catch (err) {
+        console.error(err)
+      }
+    }
+    load()
   }, [])
   useEffect(() => {
     if (!ready) return
@@ -97,7 +109,9 @@ export function ChatPage() {
     const add = (msg: Message) => setConvos((all) => (all.some((c) => c.id === id) ? all.map((c) => (c.id === id ? { ...c, messages: [...c.messages, msg] } : c)) : [{ id, title: question, messages: [msg] }, ...all]))
     setActiveId(id)
     add({ role: "user", text: question })
-    add(await ask(question, history))
+    const [reply, next] = await ask(question, history)
+    add(reply)
+    if (next) setStats(next)
     lock.current = false
     setSending(false)
   }
@@ -118,15 +132,15 @@ export function ChatPage() {
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line px-3 md:px-6">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-3 md:px-6">
           <div className="flex min-w-0 items-center gap-1">
             <button aria-label="Open chats" title="Open chats" onClick={() => setMenu(true)} className="flex size-11 shrink-0 items-center justify-center md:hidden">
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M3 5h14M3 10h14M3 15h14" /></svg>
             </button>
             <h1 className="hidden truncate font-bold sm:block">DPM-101 Helpdesk</h1>
           </div>
-          <div className="flex shrink-0 border border-line">
-            <Counter first full="Questions asked" short="Asked" value={stats.asked} />
+          <div className="flex shrink-0 gap-3 text-xs sm:gap-5 sm:text-sm">
+            <Counter full="Questions asked" short="Asked" value={stats.asked} />
             <Counter full="Gemini calls" short="Calls" value={stats.calls} />
             <Counter full="From cache" short="Cache" value={stats.cache} />
           </div>

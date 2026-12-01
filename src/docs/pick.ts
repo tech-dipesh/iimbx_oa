@@ -5,7 +5,7 @@ const stem = (w: string) => {
   const plain = base.length > 3 && base.endsWith("s") && !base.endsWith("ss") ? base.slice(0, -1) : base
   return plain.length > 3 ? plain.replace(/e$/, "") : plain
 }
-const tokens = (text: string) => {
+export const tokens = (text: string) => {
   const list = text.toLowerCase().split(/[^a-z0-9]+/)
   const kept = list.filter((w) => w.length > 2 && !stop.has(w))
   return new Set(kept.map(stem))

@@ -1,8 +1,14 @@
 import { z } from "zod"
 import { chatBody } from "@/chat/schema"
 import { answer } from "@/chat/service"
-import { withErrorHandling } from "@/infra/catch"
+import { stats } from "@/chat/store"
+import { HttpError, busy, withErrorHandling } from "@/infra/catch"
+import { limited } from "@/infra/limit"
+export const dynamic = "force-dynamic"
+export const GET = withErrorHandling(async () => Response.json({ ...stats }))
 export const POST = withErrorHandling(async (req) => {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local"
+  if (limited(ip)) throw new HttpError(429, busy)
   let body: unknown
   try {
     body = await req.json()

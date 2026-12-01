@@ -16,9 +16,11 @@ const questions = [
 ]
 const history: { role: "user" | "model"; text: string }[] = []
 for (const [i, question] of questions.entries()) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, history }) })
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-6) }) })
   const data: { answer: string; sources: string[]; covered: boolean } = await res.json()
   console.log(`Q${i + 1}: ${question}\nA: ${res.ok ? data.answer : `error ${res.status}`}\nsources: ${data.sources?.join(", ") || "none"}\n`)
   if (res.ok) history.push({ role: "user", text: question }, { role: "model", text: data.answer })
   await sleep(3000)
 }
+const stats: { asked: number; calls: number; cache: number } = await (await fetch(url)).json()
+console.log(`asked ${stats.asked} | gemini calls ${stats.calls} | from cache ${stats.cache}`)

@@ -38,5 +38,6 @@ next-env.d.ts
 *.tsbuildinfo
 *.md
 !README.md
-!ai_sessions/*.md
+ai_sessions/*.md
+!ai_sessions/raw_export.md
 *.zip
